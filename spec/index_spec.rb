@@ -432,8 +432,8 @@ describe 'Asciidoctor::PDF::Converter - Index' do
     Index
     T
     that, 1
-    this, 1
     This, 1
+    this, 1
     END
   end
 
@@ -561,6 +561,60 @@ describe 'Asciidoctor::PDF::Converter - Index' do
     index_page_lines = pdf.lines pdf.find_text page_number: index_pagenum
     terms = index_page_lines.select {|it| it.include? ',' }.map {|it| (it.split ',', 2)[0] }
     (expect terms).to eql %w(anchor AsciiDoc Asciidoctor authoring)
+  end
+
+  it 'should honor locale when sorting entries in index' do
+    pdf = to_pdf <<~'END', analyze: true
+    = Document Title
+    :doctype: book
+    :lang: nb
+
+    == Unicode Party
+
+    ((étudier)) means to study.
+    ((être)) means to be.
+    ((abc)) vs ((ab©))
+    ((æ)) ((bå)) ((bæ)) ((bø))
+
+    [index]
+    == Index
+    END
+
+    if gem_available? 'ffi-icu'
+      expected = <<~'END'.chomp
+      Index
+      A
+      ab©, 1
+      abc, 1
+      AE
+      æ, 1
+      B
+      bæ, 1
+      bø, 1
+      bå, 1
+      E
+      être, 1
+      étudier, 1
+      END
+    else
+      expected = <<~'END'.chomp
+      Index
+      A
+      abc, 1
+      ab©, 1
+      B
+      bå, 1
+      bæ, 1
+      bø, 1
+      Æ
+      æ, 1
+      É
+      étudier, 1
+      Ê
+      être, 1
+      END
+    end
+    (expect (pdf.lines pdf.find_text page_number: 3).join ?\n).to eql expected
   end
 
   it 'should adjust start page number for prepress book when page numbering starts at toc and toc macro is used' do
@@ -1344,6 +1398,35 @@ describe 'Asciidoctor::PDF::Converter - Index' do
       (expect cakes_term_text[:y]).to be < cookies_see_also_text[:y]
     end
 
+    it 'should not include duplicate see also terms' do
+      pdf = to_pdf <<~'END', analyze: true
+      = Document Title
+      :doctype: book
+      :media: print
+
+      == Animals
+
+      (((Big cats)))
+      The tiger (Panthera tigris) is the largest ((cat &> Big cats)) species.
+
+      The cougar is the big ((cat &> Big cats &> Big cats)) of the Americas.
+
+      [index]
+      == Index
+      END
+
+      expected = <<~'END'.chomp
+      Index
+      B
+      Big cats, 1
+      C
+      cat, 1
+      (see also Big cats)
+      END
+
+      (expect (pdf.lines pdf.find_text page_number: 3).join ?\n).to eql expected
+    end
+
     it 'should not link to see also term specified by see-also if media is not screen' do
       input = <<~'END'
       ((Desserts &> Cookies)) are essential.
@@ -1366,7 +1449,34 @@ describe 'Asciidoctor::PDF::Converter - Index' do
       (expect annotations).to be_empty
     end
 
-    it 'should support see also on secondary term' do
+    it 'should support see on most specific term' do
+      input = <<~'END'
+      (((Big Cats, Puma >> Cougar)))((Cougar))s, oh my!
+
+      <<<
+
+      [index]
+      == Index
+      END
+
+      expected_lines = <<~'END'.lines.map(&:chomp)
+      Index
+      B
+      Big Cats
+      Puma (see Cougar)
+      C
+      Cougar, 1
+      END
+
+      pdf = to_pdf input, analyze: true
+      index_lines = pdf.lines pdf.find_text page_number: 2
+      (expect index_lines).to eql expected_lines
+      cougar_term_text = pdf.find_unique_text 'Cougar, ', page_number: 2
+      puma_see_text = pdf.find_unique_text 'Puma (see ', page_number: 2
+      (expect puma_see_text[:y]).to be > cougar_term_text[:y]
+    end
+
+    it 'should support see also on most specific term' do
       input = <<~'END'
       (((Big Cats, Cougars &> Puma)))Cougars, oh my!
 

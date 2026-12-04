@@ -73,8 +73,9 @@ module Asciidoctor
 
       def find_primary_term name
         @categories.each_value do |category|
-          term = category.terms.find {|candidate| candidate.name == name }
-          return term if term
+          if (term = category.terms.find {|candidate| candidate.name == name })
+            return term
+          end
         end
         nil
       end
@@ -82,14 +83,13 @@ module Asciidoctor
       def link_associations group = nil
         if group
           group.terms.each do |term|
-            associations = term.associations
-            if (see_name = associations[:see])
+            if (see_name = (associations = term.associations)[:see])
               see_name = FormattedString.new see_name
-              term.see = (find_primary_term see_name) || (UnresolvedIndexTerm.new see_name)
+              term.see = (find_primary_term see_name) || (UnresolvedIndexTerm.new see_name, @locale)
             elsif (see_also_names = associations[:see_also])
               term.see_also = see_also_names.map do |see_also_name|
                 see_also_name = FormattedString.new see_also_name
-                (find_primary_term see_also_name) || (UnresolvedIndexTerm.new see_also_name)
+                (find_primary_term see_also_name) || (UnresolvedIndexTerm.new see_also_name, @locale)
               end
             end
             link_associations term unless term.leaf?
@@ -115,7 +115,7 @@ module Asciidoctor
       end
 
       def categories
-        @categories.values.sort
+        @categories.empty? ? [] : @categories.values.sort
       end
     end
 
@@ -129,16 +129,15 @@ module Asciidoctor
         @locale = locale || 'en'
       end
 
-      def store_term name, dest, assoc = {}
-        term = (@terms[name] ||= (IndexTerm.new name))
+      def store_term name, dest = nil, assoc = {}
+        term = (@terms[name] ||= (IndexTerm.new name, @locale))
         term.add_dest dest if dest
         term.associations ||= {}
         unless assoc.empty?
-          if !term.associations[:see] && (see = assoc[:see])
-            term.associations[:see] = see
-          end
-          if (see_also = assoc[:see_also])
-            (term.associations[:see_also] ||= []).concat see_also
+          if (see = assoc[:see])
+            term.associations[:see] ||= see
+          elsif (see_also = assoc[:see_also])
+            (term.associations[:see_also] ||= ::Set.new).merge see_also
           end
         end
         term
@@ -149,10 +148,8 @@ module Asciidoctor
       end
 
       def <=> other
-        if IndexTermCategory === self
+        if IndexTermCategory === self || (verdict = @name.casecmp other.name) == 0
           @name <=> other.name
-        elsif (verdict = @name.casecmp other.name) == 0
-          other.name <=> @name
         elsif (defined? ::ICU::Collation) && (!@name.ascii_only? || !other.name.ascii_only?)
           (::ICU::Collation::Collator.new @locale).compare @name, other.name
         else
@@ -174,7 +171,7 @@ module Asciidoctor
 
       attr_writer :see_also
 
-      def initialize name
+      def initialize name, locale = nil
         super
         @dests = ::Set.new
         @anchor = %(__indextermdef-#{(::Digest::MD5.new << name.to_s).hexdigest})

@@ -5,6 +5,7 @@ source 'https://rubygems.org'
 # Look in asciidoctor-pdf.gemspec for runtime and development dependencies
 gemspec
 
+gem 'addressable', '~> 2.9.0', require: false if (Gem::Version.new RUBY_VERSION) >= (Gem::Version.new '3.0.0') && (Gem::Version.new RUBY_VERSION) < (Gem::Version.new '3.3.0')
 gem 'asciidoctor', ENV['ASCIIDOCTOR_VERSION'], require: false if ENV.key? 'ASCIIDOCTOR_VERSION'
 if ENV.key? 'ASCIIDOCTOR_DIAGRAM_VERSION'
   gem 'asciidoctor-diagram', ENV['ASCIIDOCTOR_DIAGRAM_VERSION'], require: false
@@ -14,6 +15,8 @@ gem 'asciidoctor-kroki', ENV['ASCIIDOCTOR_KROKI_VERSION'], require: false if ENV
 gem 'bigdecimal', require: false if (Gem::Version.new RUBY_VERSION) >= (Gem::Version.new '3.4.0')
 gem 'coderay', '~> 1.1.0', require: false
 gem 'ffi-icu', ENV['FFI_ICU_VERSION'], require: false if ENV.key? 'FFI_ICU_VERSION'
+# Remove logger gem once Asciidoctor 2.0.27 is released
+gem 'logger', require: false if (Gem::Version.new RUBY_VERSION) >= (Gem::Version.new '3.4.0')
 gem 'open-uri-cached', '~> 1.0.0', require: false
 gem 'prawn-gmagick', ENV['PRAWN_GMAGICK_VERSION'], require: false if (ENV.key? 'PRAWN_GMAGICK_VERSION') && RUBY_ENGINE == 'ruby'
 gem 'pygments.rb', ENV['PYGMENTS_VERSION'], require: false if ENV.key? 'PYGMENTS_VERSION'
@@ -27,6 +30,7 @@ group :docs do
 end
 
 group :lint do
+  gem 'prism', '~> 1.9.0', require: false
   gem 'rubocop', '~> 1.81.0', require: false
   gem 'rubocop-rake', '~> 0.7.0', require: false
   gem 'rubocop-rspec', '~> 3.7.0', require: false
@@ -36,4 +40,5 @@ group :coverage do
   gem 'deep-cover-core', '~> 1.1.0', require: false
   gem 'json', '~> 2.7', require: false if (Gem::Version.new RUBY_VERSION) > (Gem::Version.new '3.3.4')
   gem 'simplecov', '~> 0.22.0', require: false
+  gem 'term-ansicolor', '~> 1.2.0', require: false
 end
